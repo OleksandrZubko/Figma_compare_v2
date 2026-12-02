@@ -106,6 +106,28 @@
   svg.boxes.focus rect:not(.selected) { opacity: .2; }
   svg.boxes rect.selected { stroke-width: 3.5; fill: color-mix(in srgb, currentColor 8%, transparent); }
   .viewer.diff svg.boxes rect:not(.selected) { opacity: 0; }
+  #iconsPanel { display: none; width: 100%; }
+  .viewer.icons #mainFrame, .viewer.icons #designFrame { display: none !important; }
+  .viewer.icons #iconsPanel { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+  .icon-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--surface); display: grid; gap: 10px; }
+  .icon-card-head { display: flex; align-items: center; gap: 8px; }
+  .icon-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; flex: none; }
+  .icon-badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .icon-badge.differs { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+  .icon-badge.missing { color: var(--missing); background: color-mix(in srgb, var(--missing) 14%, transparent); }
+  .icon-badge.extra { color: #7038c8; background: color-mix(in srgb, #7038c8 14%, transparent); }
+  .icon-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .icon-slot { display: grid; gap: 4px; justify-items: center; }
+  .icon-slot-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .icon-box {
+    width: 88px; height: 88px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--chip); display: grid; place-items: center; padding: 8px;
+  }
+  .icon-box img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+  .icon-box.missing { border: 2px dashed var(--missing); color: var(--missing); font-size: 11px; font-weight: 700; }
+  .icon-box.none { color: var(--muted); font-size: 11px; font-weight: 600; }
+  .icon-meta { font-size: 12px; color: var(--muted); display: grid; gap: 2px; }
+  .icon-summary { font-size: 12.5px; color: var(--text); }
 
   aside { display: flex; flex-direction: column; max-height: calc(76vh + 74px); }
   .filters { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -157,12 +179,14 @@
         <button data-mode="opacity" aria-pressed="false">Opacity</button>
         <button data-mode="diff" aria-pressed="false">Diff</button>
         <button data-mode="side" aria-pressed="false">Side by side</button>
+        <button data-mode="icons" aria-pressed="false" id="iconsModeBtn">Icons</button>
       </div>
       <label id="opacityControl" hidden>Figma <input type="range" id="opacity" min="0" max="100" value="50"> App</label>
       <label><input type="checkbox" id="showBoxes" checked> Boxes</label>
-      <span class="hint"><kbd>1</kbd>–<kbd>4</kbd> switch the view</span>
+      <span class="hint"><kbd>1</kbd>–<kbd>5</kbd> switch the view</span>
     </div>
     <div class="viewer slider" id="viewer">
+      <div id="iconsPanel"></div>
       <div class="frame" id="designFrame">
         <img id="designSide" alt="Figma design">
         <span class="tag left">Figma</span>
@@ -268,9 +292,40 @@ modes.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("opacity").addEventListener("input", ev => $("designTop").style.opacity = 1 - ev.target.value / 100);
 document.addEventListener("keydown", ev => {
   if (ev.target.matches("input") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-  const i = ["1", "2", "3", "4"].indexOf(ev.key);
-  if (i >= 0) setMode(modes[i].dataset.mode);
+  const i = ["1", "2", "3", "4", "5"].indexOf(ev.key);
+  if (i >= 0 && modes[i]) setMode(modes[i].dataset.mode);
 });
+
+// Icons side-by-side grid
+const icons = data.icons || [];
+$("iconsModeBtn").textContent = `Icons (${icons.length})`;
+if (!icons.length) {
+  $("iconsPanel").innerHTML = `<div class="empty">No icons detected on this screen.</div>`;
+} else {
+  const labelFor = s => s === "ok" ? "Match" : s === "differs" ? "Diff" : s === "missing" ? "Missing" : "Extra in app";
+  const slot = (label, img, isMissing) => `
+    <div class="icon-slot">
+      <div class="icon-slot-label">${label}</div>
+      ${img ? `<div class="icon-box"><img src="${img}" alt="${label}"></div>`
+            : `<div class="icon-box ${isMissing ? "missing" : "none"}">${isMissing ? "MISSING" : "NONE"}</div>`}
+    </div>`;
+  $("iconsPanel").innerHTML = icons.map(ic => `
+    <div class="icon-card">
+      <div class="icon-card-head">
+        <span class="icon-badge ${ic.status}">${labelFor(ic.status)}</span>
+        <span class="name">${esc(ic.name)}</span>
+      </div>
+      <div class="icon-pair">
+        ${slot("Figma", ic.figmaImg, false)}
+        ${slot("App", ic.appImg, ic.status === "missing")}
+      </div>
+      <div class="icon-meta">
+        <div>Figma: <b>${esc(ic.figmaSize || "—")}</b> · App: <b>${esc(ic.appSize || "—")}</b></div>
+        ${(ic.figmaColors || ic.appColors) ? `<div>Colors: ${esc(ic.figmaColors || "—")} → ${esc(ic.appColors || "—")}</div>` : ""}
+      </div>
+      <div class="icon-summary">${esc(ic.summary)}</div>
+    </div>`).join("");
+}
 
 // Deslizador: el diseño se recorta a la izquierda de la manija
 const main = $("mainFrame");

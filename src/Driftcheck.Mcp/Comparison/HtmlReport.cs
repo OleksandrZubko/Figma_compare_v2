@@ -15,7 +15,7 @@ public static class HtmlReport
     public sealed record Model(
         string Title, string Device, string? App, DateTime At, double PixelsPerUnit, int Width, int Height,
         FidelityScore Fidelity, double MismatchRatio, IReadOnlyList<string> Warnings, IReadOnlyList<ElementResult> Elements,
-        byte[] DesignPng, byte[] AppPng, byte[] DiffPng);
+        byte[] DesignPng, byte[] AppPng, byte[] DiffPng, IReadOnlyList<IconComparisonItem>? Icons = null);
 
     static readonly Lazy<string> Template = new(() =>
     {
@@ -51,6 +51,18 @@ public static class HtmlReport
                 actual = e.Actual is { } a ? Px(a) : null,
                 diffs = e.Diffs.Select(d => new { property = d.Property, figma = d.Expected, app = d.Actual, fix = d.Fix }),
                 fix = e.Fix,
+            }),
+            icons = (m.Icons ?? []).Select(ic => new
+            {
+                name = ic.Name,
+                status = ic.Status,
+                figmaSize = ic.FigmaSize,
+                appSize = ic.AppSize,
+                figmaColors = ic.FigmaColors,
+                appColors = ic.AppColors,
+                summary = ic.Summary,
+                figmaImg = ic.FigmaPng is { Length: > 0 } fp ? Png(fp) : null,
+                appImg = ic.AppPng is { Length: > 0 } ap ? Png(ap) : null,
             }),
         };
 

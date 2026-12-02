@@ -1,39 +1,68 @@
-# Frida probe (Android)
+# Frida Probe & Recorder (Android)
 
-`uiautomator dump` only gives Driftcheck the bounds, text and `resource-id` of each element. This probe attaches
-[Frida](https://frida.re) to the running app and reads what the View tree really holds:
+`uiautomator dump` only gives Driftcheck the bounds, text, and `resource-id` of each element. These scripts attach [Frida](https://frida.re) to the running Android app to read runtime View properties and record live HTTP/analytics traffic.
 
-- text: size (sp), weight, font family, color, line height, letter spacing
-- background: color, corner radius, stroke width and color (`ColorDrawable`, `GradientDrawable`,
-  `MaterialShapeDrawable`, `CardView`, `MaterialButton`, React Native backgrounds and borders)
-- icons: every fill and stroke color of a `react-native-svg` `<Svg>` (with group inheritance and opacity,
-  skipping `<Defs>`, clip paths and masks) and the box it's drawn in; the tint of an `ImageView`
-- effective alpha, elevation, padding
+## What the View Probe Reads (`probe.py` + `_agent.js`)
 
-`compare_screen` then compares font size, weight and family, the corner radius, and the color and size of
-icons as values, and `capture_screen` lists them. Android Views and React Native; Jetpack Compose isn't supported yet.
+- **Text**: size (`sp`), weight, font family, color, line height, letter spacing
+- **Background & Borders**: color, corner radius, stroke width and color (`ColorDrawable`, `GradientDrawable`, `MaterialShapeDrawable`, `CardView`, `MaterialButton`, React Native backgrounds and borders)
+- **Icons**: every fill and stroke color of a `react-native-svg` `<Svg>` (with group inheritance and opacity, skipping `<Defs>`, clip paths, and masks) plus drawn bounds; `ImageView` tint
+- **Layout & Visuals**: effective alpha, elevation, padding
+
+Android Views and React Native are supported (Jetpack Compose is not yet supported by the agent).
 
 ## Setup
 
-1. On the Mac: `pip3 install frida` (the probe runs with `python3`; set `DRIFTCHECK_PYTHON` for another one).
-2. On the device, a `frida-server` of the **same version** as the Python module, running as root. On an
-   emulator with a Google APIs image (`userdebug`):
+Install the Python `frida` module on your host machine:
 
-   ```bash
-   adb root
-   adb push frida-server /data/local/tmp/frida-server
-   adb shell "chmod 755 /data/local/tmp/frida-server; /data/local/tmp/frida-server -D &"
-   ```
+```bash
+pip3 install frida
+```
 
-   Download it from the [Frida releases](https://github.com/frida/frida/releases)
-   (`frida-server-<version>-android-<abi>.xz`, ABI from `adb shell getprop ro.product.cpu.abi`).
+(`Driftcheck.Mcp` invokes `python3`; set `DRIFTCHECK_PYTHON` to use a different interpreter/venv.)
 
-Without Frida everything works as before: the report says the fonts were only estimated from the screenshot.
-`DRIFTCHECK_FRIDA=off` turns the probe off.
+### Option 1: Rooted Device / Emulator (`frida-server`)
+
+Run a `frida-server` of the **exact same version** as your Python `frida` module as root:
+
+```bash
+adb root
+adb push frida-server /data/local/tmp/frida-server
+adb shell "chmod 755 /data/local/tmp/frida-server && /data/local/tmp/frida-server -D &"
+```
+
+Download `frida-server-<version>-android-<abi>.xz` from [Frida Releases](https://github.com/frida/frida/releases) (check ABI with `adb shell getprop ro.product.cpu.abi`).
+
+### Option 2: Non-Rooted Physical Device (`frida-gadget` + `patch_apk.py`)
+
+Patch your APK to embed `libfrida-gadget.so` (listening on `127.0.0.1:27042` with `on_load: "resume"`), `android:debuggable="true"`, and a `network_security_config.xml` trusting user CAs:
+
+```bash
+python3 tools/frida-probe/patch_apk.py /path/to/app.apk -o /path/to/app-qa.apk --abis arm64-v8a
+adb install -r /path/to/app-qa.apk
+```
+
+Requirements for `patch_apk.py`: `apktool`, Android `build-tools` (`zipalign`, `apksigner`), and `keytool` (creates `~/.android/debug.keystore` if missing). Use `--no-frida` to only patch `debuggable` and `network_security_config.xml`.
+
+When `frida-server` is not running on the device, `probe.py` automatically runs `adb forward` to `tcp:27042` and attaches to `Gadget`.
+
+Without Frida, Driftcheck falls back to screenshot + `uiautomator` comparison. Set `DRIFTCHECK_FRIDA=off` to disable probing.
 
 ## Files
 
-- `agent/index.js` — the agent that walks the View tree.
-- `_agent.js` — the agent compiled with `frida-java-bridge` (Frida 17 no longer bundles it). Rebuild it after
-  changing the agent: `npm install && npm run build`.
-- `probe.py` — attaches to the app and prints the JSON that `FridaProbe.cs` parses.
+- `agent/index.js` — View tree inspection agent source.
+- `_agent.js` — Compiled View probe agent (bundled with `frida-java-bridge` for Frida 17+).
+- `recorder/index.js` — HTTP (OkHttp / React Native `fetch`) and analytics hooks source.
+- `_recorder.js` — Compiled session recorder agent.
+- `probe.py` — Attaches to `frida-server` (or falls back to `frida-gadget`) and outputs JSON parsed by `FridaProbe.cs`.
+- `record.py` — Streams HTTP and analytics events as JSON lines for `monitor_session`.
+- `patch_apk.py` — Patches an Android APK with `frida-gadget`, `debuggable="true"`, and user CA trust for non-rooted QA devices.
+
+## Rebuilding the Compiled Agents
+
+Only needed after editing `agent/index.js` or `recorder/index.js`:
+
+```bash
+npm install
+npm run build
+```

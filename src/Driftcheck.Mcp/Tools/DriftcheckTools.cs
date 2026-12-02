@@ -242,8 +242,9 @@ public sealed class DriftcheckTools(FigmaClient figma, DeviceRegistry devices, S
             _ => $"(The first {retries} screenshots didn't look like the design, so Driftcheck waited and captured again.)\n\n",
         };
         var runtimeNote = capture.RuntimeCount > 0 ? RuntimeLine(capture) + "\n\n" : "";
+        var iconsLine = result.IconsSideBySidePath is { } ip ? $"\nicons_side_by_side: {ip}" : "";
         return retryNote + runtimeNote + result.Report +
-               $"\n\nreport.html: {result.HtmlReportPath}\nside_by_side: {result.SideBySidePath}\ndiff: {result.DiffPath}";
+               $"\n\nreport.html: {result.HtmlReportPath}\nside_by_side: {result.SideBySidePath}\ndiff: {result.DiffPath}{iconsLine}";
     }
 
     [McpServerTool(Name = "compare_states"), Description(

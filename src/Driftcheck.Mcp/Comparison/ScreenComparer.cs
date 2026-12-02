@@ -31,7 +31,8 @@ public sealed record ComparisonResult(
     double MismatchRatio,
     bool LooksLikeLoadingScreen,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<A11yIssue>? A11yIssues = null);
+    IReadOnlyList<A11yIssue>? A11yIssues = null,
+    string? IconsSideBySidePath = null);
 
 public sealed partial class ScreenComparer(Settings settings)
 {
@@ -395,6 +396,7 @@ public sealed partial class ScreenComparer(Settings settings)
         var mismatchRatio = WriteDiffImage(screenshot, alignedDesign, placed.Select(p => (p.Design, p.Actual)).ToList(),
             badElements, expectedBounds, pxToDp, diffPath, maskedPx);
         WriteSideBySide(alignedDesign, screenshot, Path.Combine(runDir, "side_by_side.png"));
+        var (iconItems, iconsSideBySidePath) = BuildIconComparisons(design, shapes, shapeContext, capture.Unit, Path.Combine(runDir, "icons_side_by_side.png"));
 
         var looksLikeLoadingScreen = mismatchRatio > LoadingScreenMismatch || (pairs.Count == 0 && missingText.Count > 0);
         var allWarnings = new List<string>();
@@ -414,7 +416,7 @@ public sealed partial class ScreenComparer(Settings settings)
             HtmlReport.Write(htmlPath, new HtmlReport.Model(
                 design.Name, $"{capture.Serial} · {capture.WidthUnits:0.#} {capture.Unit} wide", capture.App?.ToString(), DateTime.Now,
                 capture.PixelsPerUnit, screenshot.Width, screenshot.Height, fidelity, mismatchRatio, allWarnings, elements,
-                designData.ToArray(), File.ReadAllBytes(capture.ScreenshotPath), File.ReadAllBytes(diffPath)));
+                designData.ToArray(), File.ReadAllBytes(capture.ScreenshotPath), File.ReadAllBytes(diffPath), iconItems));
 
         RunHistory.Save(runDir, new RunHistory.RunSummary(design.FileKey, design.NodeId, capture.Serial,
             fidelity.Percent, fidelity.Correct, fidelity.Total, diffs.Count));
@@ -422,7 +424,7 @@ public sealed partial class ScreenComparer(Settings settings)
         return new ComparisonResult(report,
             Path.Combine(runDir, "side_by_side.png"),
             diffPath,
-            pairs.Count, diffs, htmlPath, fidelity, elements, mismatchRatio, looksLikeLoadingScreen, allWarnings, a11yIssues);
+            pairs.Count, diffs, htmlPath, fidelity, elements, mismatchRatio, looksLikeLoadingScreen, allWarnings, a11yIssues, iconsSideBySidePath);
     }
 
     /// <summary>Borra la carpeta de una comparación que no sirve (se va a repetir), para que no cuente como la anterior.</summary>

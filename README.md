@@ -1,188 +1,293 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/wilsonvargas/Driftcheck/master/assets/icon-512.png" alt="Driftcheck" width="112">
+  <img src="assets/icon-512.png" alt="Driftcheck" width="112">
 </p>
 
-<h1 align="center">Driftcheck</h1>
+<h1 align="center">Driftcheck (QA &amp; Frida Edition)</h1>
 
 <p align="center">
-  <strong>Catch UI drift before your users do.</strong><br>
-  Your AI agent compares the app on the emulator with its Figma design, then fixes the differences.
-</p>
-
-<p align="center">
-  <a href="https://www.nuget.org/packages/Driftcheck"><img src="https://img.shields.io/nuget/v/Driftcheck.svg" alt="NuGet"></a>
-  <a href="https://github.com/wilsonvargas/Driftcheck/actions/workflows/ci.yml"><img src="https://github.com/wilsonvargas/Driftcheck/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/wilsonvargas/Driftcheck/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <strong>Catch UI drift, regressions, and mobile QA issues before your users do.</strong><br>
+  A local <a href="https://modelcontextprotocol.io">MCP</a> server that compares your mobile app 1:1 with Figma designs, inspects Android runtime View properties via Frida, and runs automated QA audits directly from your AI agent.
 </p>
 
 <p align="center">
-  <a href="https://wilsonvargas.github.io/Driftcheck/demo/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wilsonvargas/Driftcheck/master/assets/report-dark.png">
-      <img src="https://raw.githubusercontent.com/wilsonvargas/Driftcheck/master/assets/report-light.png" alt="Driftcheck report: the Figma design and the app under a slider, a 75 % fidelity score and the list of differences with how to fix each one">
-    </picture>
-  </a>
-  <br>
-  <sub><a href="https://wilsonvargas.github.io/Driftcheck/demo/"><strong>Open the interactive report →</strong></a> · Design: <a href="https://www.figma.com/community/file/1428007748789833465/payment-app-free-ui-kit-by-marvilo">Paylo kit by Marvilo</a> (CC BY 4.0)</sub>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4.svg" alt=".NET 10">
+  <img src="https://img.shields.io/badge/Android-ADB%20%2B%20Frida-3DDC84.svg" alt="Android ADB + Frida">
+  <img src="https://img.shields.io/badge/iOS-Simulator-000000.svg" alt="iOS Simulator">
 </p>
 
-Driftcheck is a local [MCP](https://modelcontextprotocol.io) server. It captures the screen of an Android device or the iOS Simulator, compares it 1:1 with the Figma frame and gives your agent what it needs to close the gap:
+---
 
-- **What's different**: position, size, text, font, colors, corner radius, borders, and missing icons or images, including layers with no text, found by how they look.
-- **How to fix it**, written with your framework's properties: `Margin`, `android:layout_marginTop`, `Modifier.padding`, `.frame`, `EdgeInsets`…
-- **A fidelity score** that tracks progress from one fix to the next, and an HTML report to share with your team.
+> Forked from [wilsonvargas/Driftcheck](https://github.com/wilsonvargas/Driftcheck) and extended with **Android Frida runtime inspection** (fonts, colors, corner radii, `react-native-svg` icons, non-rooted Frida Gadget patching), **full-screen scrolling**, **state &amp; device matrix testing**, **visual baselines**, and a full **Android QA audit suite** (accessibility, content, design tokens, session monitoring, resilience, performance, and security).
 
-It works with real-world design kits, where layers are called `Frame` or `Text`, and without a Figma token through the [Driftcheck Figma plugin](#figma-api-limits).
+## Table of Contents
 
-<!-- mcp-name: io.github.wilsonvargas/driftcheck -->
+- [Key Features](#key-features)
+- [Requirements](#requirements)
+- [Installation & Setup](#installation--setup)
+  - [1. Clone & Build](#1-clone--build)
+  - [2. Register the MCP Server](#2-register-the-mcp-server)
+  - [3. Environment Variables](#3-environment-variables)
+- [Android Runtime Inspection with Frida](#android-runtime-inspection-with-frida)
+  - [Option A: Rooted Device or Emulator (`frida-server`)](#option-a-rooted-device-or-emulator-frida-server)
+  - [Option B: Non-Rooted Physical Device (`frida-gadget` + `patch_apk.py`)](#option-b-non-rooted-physical-device-frida-gadget--patch_apkpy)
+  - [Rebuilding the Frida Agents](#rebuilding-the-frida-agents)
+- [Figma Access (Token or Export Plugin)](#figma-access-token-or-export-plugin)
+- [MCP Tools Reference (16 Tools)](#mcp-tools-reference-16-tools)
+  - [Design & Visual Comparison](#design--visual-comparison)
+  - [Multi-State, Matrix & Regression Baselines](#multi-state-matrix--regression-baselines)
+  - [QA Audits & Runtime Monitoring (Android)](#qa-audits--runtime-monitoring-android)
+- [Usage Examples](#usage-examples)
+- [Supported Platforms & Limitations](#supported-platforms--limitations)
+- [Repository Layout](#repository-layout)
+- [Running Tests](#running-tests)
+- [License & Credits](#license--credits)
 
-## Quick start
+---
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), plus `adb` for Android or Xcode for the iOS Simulator. Install Driftcheck in one click:
+## Key Features
 
-<a href="https://insiders.vscode.dev/redirect/mcp/install?name=driftcheck&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22figma_token%22%2C%22description%22%3A%22Figma%20Personal%20Access%20Token%20%28optional%3A%20leave%20empty%20to%20use%20the%20Driftcheck%20Figma%20plugin%29%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22dotnet%22%2C%22args%22%3A%5B%22dnx%22%2C%22Driftcheck%22%2C%22--yes%22%5D%2C%22env%22%3A%7B%22FIGMA_TOKEN%22%3A%22%24%7Binput%3Afigma_token%7D%22%7D%7D"><img src="https://img.shields.io/badge/VS_Code-Install_Driftcheck-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white" alt="Install in VS Code"></a>
-<a href="https://insiders.vscode.dev/redirect/mcp/install?name=driftcheck&inputs=%5B%7B%22type%22%3A%22promptString%22%2C%22id%22%3A%22figma_token%22%2C%22description%22%3A%22Figma%20Personal%20Access%20Token%20%28optional%3A%20leave%20empty%20to%20use%20the%20Driftcheck%20Figma%20plugin%29%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22dotnet%22%2C%22args%22%3A%5B%22dnx%22%2C%22Driftcheck%22%2C%22--yes%22%5D%2C%22env%22%3A%7B%22FIGMA_TOKEN%22%3A%22%24%7Binput%3Afigma_token%7D%22%7D%7D&quality=insiders"><img src="https://img.shields.io/badge/VS_Code_Insiders-Install_Driftcheck-24bfa5?style=flat-square&logo=visualstudiocode&logoColor=white" alt="Install in VS Code Insiders"></a>
-<a href="https://cursor.com/en/install-mcp?name=driftcheck&config=eyJjb21tYW5kIjoiZG90bmV0IiwiYXJncyI6WyJkbngiLCJEcmlmdGNoZWNrIiwiLS15ZXMiXSwiZW52Ijp7IkZJR01BX1RPS0VOIjoiIn19"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/deeplink/mcp-install-light.svg"><img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Install in Cursor" height="20"></picture></a>
+- **1:1 Figma vs. App Comparison (`compare_screen`)**: Compares position, size, text glyphs, font family/size/weight, colors, corner radius, borders, and icons/images. Outputs a fidelity score, framework-specific fix suggestions (`.NET MAUI`, `Android XML`, `Jetpack Compose`, `UIKit`, `SwiftUI`, `Flutter`), and interactive HTML reports (`report.html`, `side_by_side.png`, `diff.png`).
+- **Frida Runtime Property Reading (Android)**: Goes beyond `uiautomator dump` by reading actual runtime View properties (text size in `sp`, weight, typeface, line height, letter spacing, background/border/radius, `react-native-svg` icon fills/strokes, `ImageView` tints, elevation, alpha). Works on both rooted devices (`frida-server`) and non-rooted phones (`frida-gadget`).
+- **Full-Screen Scroll Stitching**: Automatically scrolls tall Android screens (`scroll=true`) and stitches screenshots + View hierarchies to compare against full-length Figma frames.
+- **Dynamic Content Masking & Localization**: Mask volatile elements like prices, dates, or avatars (`dynamicFields`) or ignore copy differences (`ignoreTextContent`) to verify layout/truncation across locales.
+- **Multi-State, Matrix & Baseline Testing**: Automate multi-step flows (`compare_states`), test responsive widths, dark mode, RTL, and large fonts (`compare_matrix`), or save and diff regression baselines without Figma (`save_baseline` / `compare_baseline`).
+- **Automated Android QA Suite**:
+  - **Accessibility** (`audit_accessibility`): WCAG contrast, tap target sizes (`48dp` / `44pt`), missing labels, keyboard occlusion, safe areas, and `font_scale=1.3` checks.
+  - **Content** (`audit_content`): Leaked placeholders, raw i18n keys, float artifacts, whitespace glitches, untranslated strings, and locale formats.
+  - **Design Tokens** (`audit_design_tokens`): Audits live UI colors, typography, radii, and spacing against Figma frames or a JSON token palette.
+  - **Session Monitoring** (`monitor_session`): Captures HTTP requests (OkHttp / React Native `fetch`), analytics events (PostHog, Amplitude, Segment, Mixpanel, Firebase, native SDKs), crashes/ANRs, and API-vs-UI numeric discrepancies.
+  - **Resilience** (`test_resilience`): Offline launch/action/recovery, slow network, rotation, process death, permissions, back navigation, notifications, and incoming calls.
+  - **Performance** (`measure_performance`): Cold/warm startup medians, scroll jank, memory usage, and GPU overdraw.
+  - **Security** (`audit_security`): Logcat secret leaks, `FLAG_SECURE` on sensitive/password screens, plaintext storage, package flags (`debuggable`, `allowBackup`), WebView debugging, and cleartext HTTP traffic.
 
-VS Code asks for your Figma token; leave it empty to use the Figma plugin instead. In Cursor, add the token to `FIGMA_TOKEN` in the server's configuration afterwards.
-
-Or add it to any MCP client by hand; `dotnet dnx` downloads it from NuGet the first time:
-
-```json
-{
-  "mcpServers": {
-    "driftcheck": {
-      "command": "dotnet",
-      "args": ["dnx", "Driftcheck", "--yes"],
-      "env": { "FIGMA_TOKEN": "<your Figma token>" }
-    }
-  }
-}
-```
-
-With Claude Code:
-
-```bash
-claude mcp add driftcheck -e FIGMA_TOKEN=<your Figma token> -- dotnet dnx Driftcheck --yes
-```
-
-Then run your app and ask your agent:
-
-> Compare the app on the emulator with https://www.figma.com/design/…?node-id=… and fix the differences.
-
-## What your agent gets back
-
-`compare_screen` answers with a report the agent can act on (excerpt from the [demo](https://wilsonvargas.github.io/Driftcheck/demo/)):
-
-```markdown
-**Fidelity: 75 %** — 15 of 20 elements as in Figma
-
-| Element                    | Property   | Figma   | App     |
-|----------------------------|------------|---------|---------|
-| Nice to meet you           | height     | 31.5    | 25.5    |
-| Text "Sign up with Google" | x          | 131.9   | 125     |
-| Shape "Sign up"            | background | #DBC6F8 | #BAD1BB |
-
-## How to fix it
-
-- **Nice to meet you**
-  - The glyphs don't measure the same as in Figma; check the font: in Figma it is Inter 32 weight 600.
-    `FontFamily="Inter"`, `FontSize="32"`, `CharacterSpacing`
-- **Shape "Sign up"**
-  - `BackgroundColor="#9E56FF"` (it renders as #DBC6F8 in the design: the layer or a container has opacity)
-
-## Design non-text layers not found in the app (1)
-
-- Icon (x=108.2 y=392.3 w=20 h=20) — Missing a 20×20 dp icon (the Figma layer is 24×24)
-```
-
-Along with it come `report.html` (the interactive report above: slider, opacity, diff and side by side), `side_by_side.png` and `diff.png`.
-
-## Supported platforms
-
-| Device | How it reads the screen |
-|---|---|
-| Android emulator or device | `adb`: `screencap` + `uiautomator dump` (the `AutomationId` is the `resource-id`) |
-| iOS Simulator (macOS) | `simctl` + an XCUITest helper that reads the accessibility tree (the `AutomationId` is the `accessibilityIdentifier`) |
-
-Fix suggestions are written for **.NET MAUI**, **Android views**, **Jetpack Compose**, **UIKit**, **SwiftUI** and **Flutter**, or in plain terms if you don't pass a `framework`. The comparison itself doesn't depend on the framework: it works from what's on the screen.
-
-## MCP tools
-
-| Tool | Use |
-|---|---|
-| `list_devices` | Connected Android devices and booted iOS simulators |
-| `get_design_specs` | Sizes, colors, texts and fonts of the frame (before writing the UI code) |
-| `capture_screen` | Capture + app elements with their `AutomationId` |
-| `compare_screen` | Full design vs. app comparison: fidelity, differences, how to fix them and `report.html` |
-| `import_design` | Imports a `.driftcheck.json` from the Figma plugin that ended up outside Downloads |
-
-## How it works
-
-Driftcheck downloads the frame once and keeps it in a local cache, recomputes Figma's auto layout, and matches layers to app elements by `AutomationId`, by visible text or by position. Texts are compared by their visible glyphs rather than their boxes, non-text layers are found in the screenshot by how they look, and a device slightly wider or narrower than the frame is handled by anchoring each element where it fits best. The full walkthrough is in [How Driftcheck compares](https://github.com/wilsonvargas/Driftcheck/blob/master/docs/how-it-compares.md).
-
-## Figma API limits
-
-Figma limits how many calls a token can make, and on some seat types the quota is very low: once it runs out, it responds `429` with waits of days. That's why:
-
-- The JSON and PNG of each frame are stored in a local cache and reused on every comparison. Pass `refresh=true` to `get_design_specs` or `compare_screen` to download a frame that changed in Figma.
-- If Figma responds `429`, the error says how long to wait.
-- **Without a token or quota**, the Figma plugin in `tools/figma-export-plugin` exports the frame (JSON + 2x render) to a `.driftcheck.json` file without using the REST API. If it lands in **Downloads**, Driftcheck picks it up on its own from the frame link; if it lands in another folder, import it with `import_design`. See [the plugin README](https://github.com/wilsonvargas/Driftcheck/blob/master/tools/figma-export-plugin/README.md).
+---
 
 ## Requirements
 
-- .NET 10 SDK
-- For Android: Android SDK with `adb` (detected from `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the default paths on Windows and macOS)
-- For iOS: macOS with Xcode and a booted simulator. No idb or WebDriverAgent needed
-- A `FIGMA_TOKEN` environment variable with a Figma Personal Access Token (scope *File content: Read-only*), or the Figma plugin to work without the API
-- Optional: `DRIFTCHECK_OUTPUT` to change the output folder (default: `driftcheck` in the temp folder)
-- Optional: `DRIFTCHECK_EXPORTS` to change where plugin exports are looked up (default: Downloads)
+| Component | Required for | Notes |
+|---|---|---|
+| [.NET 10 SDK](https://dotnet.microsoft.com/download) | All features | Builds and runs `Driftcheck.Mcp` |
+| Android SDK (`adb`) | Android testing | Auto-detected from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or default SDK paths |
+| Xcode + iOS Simulator (macOS) | iOS design comparison | No `idb` or WebDriverAgent required |
+| Python 3 + `frida` (`pip3 install frida`) | Android runtime props, `monitor_session`, cleartext check | Optional; without Frida, Driftcheck falls back to screenshot + `uiautomator` |
+| `apktool` + Android `build-tools` (`zipalign`, `apksigner`) | Non-rooted APK patching (`patch_apk.py`) | Only needed when embedding `frida-gadget` into an APK |
+| Node.js + npm | Modifying Frida JS agents | Only needed if you edit `tools/frida-probe/agent` or `recorder` |
+| Figma Personal Access Token (`FIGMA_TOKEN`) | Fetching frames via Figma REST API | Optional; you can use the bundled [Figma Export Plugin](tools/figma-export-plugin/README.md) instead |
 
-## Current limitations
+---
 
-- iOS on the simulator only (not on physical devices).
-- Visible area only (no scrolling).
-- Doesn't measure font size in the app (uiautomator and XCUITest don't expose it); `get_design_specs` provides it as a reference.
+## Installation & Setup
 
-## Running from source
+### 1. Clone & Build
 
 ```bash
-git clone https://github.com/wilsonvargas/Driftcheck.git
-cd Driftcheck
+git clone https://github.com/OleksandrZubko/Figma_compare_v2.git
+cd Figma_compare_v2
 dotnet build src/Driftcheck.Mcp
 ```
 
-The `.mcp.json` at the root registers the server for MCP clients that read it when opening this folder. To use it from another project, add the server to your client's MCP configuration:
+This builds `src/Driftcheck.Mcp/bin/Debug/net10.0/Driftcheck.Mcp.dll` and automatically copies `frida-probe` scripts (`probe.py`, `_agent.js`, `record.py`, `_recorder.js`) and `ios-accessibility-helper` into the output directory.
+
+### 2. Register the MCP Server
+
+Add `driftcheck` to your MCP client configuration (Antigravity, Cursor, Claude Desktop, VS Code, etc.):
 
 ```json
 {
   "mcpServers": {
     "driftcheck": {
       "command": "dotnet",
-      "args": ["<repo path>/src/Driftcheck.Mcp/bin/Debug/net10.0/Driftcheck.Mcp.dll"]
+      "args": ["/absolute/path/to/Figma_compare_v2/src/Driftcheck.Mcp/bin/Debug/net10.0/Driftcheck.Mcp.dll"],
+      "env": {
+        "FIGMA_TOKEN": "<your-figma-token-or-leave-empty-for-plugin>"
+      }
     }
   }
 }
 ```
 
-### Repository layout
+With **Claude Code**:
 
-- `src/Driftcheck.Mcp` — MCP server
-- `tools/ios-accessibility-helper` — UI test that dumps the iOS Simulator accessibility tree (copied next to the server on build)
-- `tools/figma-export-plugin` — Figma plugin that exports a frame without the REST API
-- `samples/PayloMaui` — MAUI test app with screens from the [Paylo kit by Marvilo](https://www.figma.com/community/file/1428007748789833465/payment-app-free-ui-kit-by-marvilo) (CC BY 4.0)
-  For the iOS Simulator: `dotnet build -f net10.0-ios -p:TargetFrameworks=net10.0-ios` (limiting `TargetFrameworks` avoids requiring the Mac Catalyst workload), then `xcrun simctl install booted bin/Debug/net10.0-ios/iossimulator-arm64/PayloMaui.app` and `xcrun simctl launch booted com.companyname.paylomaui`. The Xcode version must be the one the iOS workload asks for; if several are installed, pick it with `DEVELOPER_DIR`.
-- `samples/PayloNative` — the same sign-up screen with native Android views (Java, no MAUI or AndroidX), to check that the comparison doesn't depend on MAUI. `./build.ps1` builds it with the SDK tools (no Gradle) and installs it on the emulator
-- `samples/PayloIos` — the same screen with native iOS views (UIKit in Swift, no MAUI or storyboard). `./build.sh` builds it with `swiftc` (no Xcode project) and installs it on the booted simulator
-- `tests/Driftcheck.Tests` — comparer tests with synthetic screens
-- `docs` — the detailed comparison walkthrough and the demo report published on GitHub Pages
+```bash
+claude mcp add driftcheck \
+  -e FIGMA_TOKEN=<your-figma-token> \
+  -- dotnet /absolute/path/to/Figma_compare_v2/src/Driftcheck.Mcp/bin/Debug/net10.0/Driftcheck.Mcp.dll
+```
 
-To compare the sample apps, open the [Paylo kit](https://www.figma.com/community/file/1428007748789833465/payment-app-free-ui-kit-by-marvilo) in the Figma Community, duplicate it to your drafts, select the frame **Component 113** (the sign-up screen) and use *Copy link to selection*. Then run a sample on the emulator or simulator and ask your agent to compare it with that link.
+> **Tip:** Replace `/absolute/path/to/Figma_compare_v2` with your local clone path. If you want to use a specific Python virtual environment with `frida` installed, add `"DRIFTCHECK_PYTHON": "/path/to/venv/bin/python3"` to `env`.
 
-## Contributing
+### 3. Environment Variables
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/wilsonvargas/Driftcheck/blob/master/CONTRIBUTING.md) for how to build, test and propose changes, and [SECURITY.md](https://github.com/wilsonvargas/Driftcheck/blob/master/SECURITY.md) to report a vulnerability privately.
+| Variable | Default | Description |
+|---|---|---|
+| `FIGMA_TOKEN` | *(none)* | Figma Personal Access Token (`File content: Read-only`). Optional if using the Figma Export Plugin. |
+| `DRIFTCHECK_OUTPUT` | `<temp>/driftcheck` | Directory where HTML reports, screenshots, baselines, and cached Figma frames are saved. |
+| `DRIFTCHECK_EXPORTS` | `~/Downloads` + `<output>/exports` | Directories scanned for `.driftcheck.json` files exported by the Figma plugin (separated by `:` on macOS/Linux or `;` on Windows). |
+| `DRIFTCHECK_FRIDA` | enabled | Set to `off` to disable Frida runtime probing completely. |
+| `DRIFTCHECK_PYTHON` | `python3` | Path to the Python interpreter that has the `frida` module installed. |
+| `ANDROID_HOME` / `ANDROID_SDK_ROOT` | OS default paths | Used to locate `adb` and Android `build-tools`. |
 
-## License
+---
 
-Driftcheck is released under the [MIT License](https://github.com/wilsonvargas/Driftcheck/blob/master/LICENSE). Third-party material in the sample apps keeps its own license: see [THIRD_PARTY_NOTICES.md](https://github.com/wilsonvargas/Driftcheck/blob/master/THIRD_PARTY_NOTICES.md).
+## Android Runtime Inspection with Frida
+
+By default, `capture_screen`, `compare_screen`, and `audit_design_tokens` attempt to attach Frida on Android to read exact runtime font sizes, font weights, families, colors, corner radii, and SVG icon properties. If Frida is unavailable, Driftcheck gracefully falls back to `uiautomator` + screenshot analysis.
+
+First, install the Python `frida` package on your host machine:
+
+```bash
+pip3 install frida
+```
+
+Then choose one of the two device setups below:
+
+### Option A: Rooted Device or Emulator (`frida-server`)
+
+Best for Android emulators (`userdebug` Google APIs images) or rooted physical devices.
+
+1. Check your Python Frida version and device ABI:
+   ```bash
+   python3 -c "import frida; print(frida.__version__)"
+   adb shell getprop ro.product.cpu.abi
+   ```
+2. Download the matching `frida-server-<version>-android-<abi>.xz` from [Frida Releases](https://github.com/frida/frida/releases), decompress it, and push it to the device:
+   ```bash
+   adb root
+   adb push frida-server /data/local/tmp/frida-server
+   adb shell "chmod 755 /data/local/tmp/frida-server && /data/local/tmp/frida-server -D &"
+   ```
+
+### Option B: Non-Rooted Physical Device (`frida-gadget` + `patch_apk.py`)
+
+For non-rooted Android phones, use the bundled `patch_apk.py` helper to prepare a QA build of your APK:
+
+```bash
+python3 tools/frida-probe/patch_apk.py /path/to/app.apk -o /path/to/app-qa.apk --abis arm64-v8a
+adb install -r /path/to/app-qa.apk
+```
+
+What `patch_apk.py` does automatically:
+1. Decompiles the APK using `apktool`.
+2. Sets `android:debuggable="true"` and `android:extractNativeLibs="true"`, and adds `res/xml/network_security_config.xml` trusting both system and user CAs (ready for HTTP Toolkit / Proxyman / Charles).
+3. Downloads and caches `libfrida-gadget.so` matching your installed Python `frida` version, adds `libfrida-gadget.config.so` (`listen` on `127.0.0.1:27042` with `on_load: "resume"` so the app never freezes on startup), and injects `System.loadLibrary("frida-gadget")` into the app's entry `Application`/`Activity`.
+4. Rebuilds with `apktool`, aligns with `zipalign`, and signs with `apksigner` (`~/.android/debug.keystore`).
+
+When `frida-server` is not running on the device, `tools/frida-probe/probe.py` **automatically** forwards port `27042` over ADB and attaches to the embedded Frida Gadget.
+
+> Use `--no-frida` with `patch_apk.py` if you only want `debuggable="true"` and user CA trust without embedding `frida-gadget`.
+
+### Rebuilding the Frida Agents
+
+The compiled agents (`_agent.js` and `_recorder.js`, bundled with `frida-java-bridge`) are committed to the repo. Only rebuild them if you modify the JS sources under `tools/frida-probe/agent/` or `tools/frida-probe/recorder/`:
+
+```bash
+cd tools/frida-probe
+npm install
+npm run build
+```
+
+Then rebuild `dotnet build src/Driftcheck.Mcp` so the updated bundles are copied to the MCP server output directory.
+
+---
+
+## Figma Access (Token or Export Plugin)
+
+Figma enforces strict REST API rate limits (`429`) on some plan/seat types. Driftcheck mitigates this in two ways:
+
+1. **Local Cache**: Every downloaded Figma frame (JSON + render PNG) is cached locally and reused across comparisons. Pass `refresh=true` only when the design changes in Figma.
+2. **Figma Export Plugin (No Token Needed)**: Use the plugin in [`tools/figma-export-plugin`](tools/figma-export-plugin/README.md) to export a frame directly to a `.driftcheck.json` file without touching the Figma REST API.
+   - If saved to `~/Downloads`, Driftcheck automatically matches it from the Figma URL.
+   - If saved elsewhere, call `import_design` with the file path (or set `DRIFTCHECK_EXPORTS`).
+
+---
+
+## MCP Tools Reference (16 Tools)
+
+### Design & Visual Comparison
+
+| Tool | Purpose | Key Parameters |
+|---|---|---|
+| `list_devices` | Lists connected Android devices (USB & Wi-Fi ADB) and booted iOS simulators. | *(none)* |
+| `get_design_specs` | Returns sizes, colors, typography, and layout specs for a Figma frame before coding. | `figmaUrl`, `deviceWidth`, `refresh` |
+| `import_design` | Imports a `.driftcheck.json` exported from the Figma plugin. | `path` |
+| `capture_screen` | Captures screenshot, UI hierarchy (`AutomationId`/`resource-id`), and Frida runtime View props. | `deviceSerial`, `scroll`, `maxScrolls` |
+| `compare_screen` | Full Figma vs. app comparison with fidelity score, fix suggestions, a11y checks, and `report.html`. | `figmaUrl`, `deviceSerial`, `tolerance`, `colorTolerance`, `framework`, `scroll`, `maxScrolls`, `ignoreTextContent`, `dynamicFields`, `checkA11y`, `stabilize`, `projectPath`, `refresh` |
+
+### Multi-State, Matrix & Regression Baselines
+
+| Tool | Purpose | Key Parameters |
+|---|---|---|
+| `compare_states` | Executes ADB actions (`tap`, `tap_text`, `tap_id`, `input_text`, `keyevent`, `swipe`, `deeplink`, `wait`, `shell`) and compares each state against its Figma frame. | `statesJson`, `deviceSerial`, `tolerance`, `colorTolerance`, `framework`, `dynamicFields`, `checkA11y`, `stabilize` |
+| `compare_matrix` | Runs `compare_screen` across presets/variants (`default`, `narrow`, `phone`, `wide`, `tablet`, `large-font`, `dark`, `light`, `rtl`, custom width/height/fontScale/locale) and/or multiple devices. | `figmaUrl`, `variantsJson`, `deviceSerials` (or `"all"`), `tolerance`, `colorTolerance`, `framework`, `dynamicFields`, `checkA11y`, `stabilize` |
+| `save_baseline` | Saves a named visual & structural snapshot of the current screen for regression testing. | `name`, `deviceSerial`, `scroll`, `maxScrolls`, `stabilize` |
+| `compare_baseline` | Compares the current screen against a saved baseline (no Figma required). | `name`, `deviceSerial`, `tolerance`, `colorTolerance`, `framework`, `scroll`, `dynamicFields`, `checkA11y`, `stabilize` |
+
+### QA Audits & Runtime Monitoring (Android)
+
+| Tool | Purpose | Key Parameters |
+|---|---|---|
+| `audit_accessibility` | Checks WCAG contrast, minimum tap targets (`48dp`/`44pt`), missing labels, keyboard occlusion, safe areas, and optional large-font (`1.3x`) truncation. | `deviceSerial`, `scroll`, `maxScrolls`, `stabilize`, `testLargeFont` |
+| `audit_content` | Detects placeholders, raw i18n keys, float artifacts, whitespace issues, untranslated text, and locale format mismatches. | `locale`, `allowlist`, `deviceSerial`, `scroll` |
+| `audit_design_tokens` | Validates live UI colors, fonts, corner radii, and spacing against Figma frames or custom token JSON. | `figmaUrls`, `tokensJson`, `deviceSerial`, `colorTolerance`, `spacingGrid`, `scroll`, `refresh` |
+| `monitor_session` | Records HTTP calls (OkHttp / RN `fetch`), analytics events, crashes/ANRs, and API-vs-UI numeric consistency via Frida + logcat. | `package`, `deviceSerial`, `durationSec`, `actionsJson`, `restartApp`, `trackingPlanJson`, `checkDataVsUi` |
+| `test_resilience` | Runs fault-injection scenarios: `offline-launch`, `offline-action`, `network-recovery`, `slow-network`, `rotation`, `process-death`, `permissions`, `back`, `notification`, `incoming-call`. | `scenarios`, `package`, `deviceSerial`, `offlineActionsJson` |
+| `measure_performance` | Measures cold/warm startup times (median of N runs), scroll jank, memory usage, and GPU overdraw. | `package`, `deviceSerial`, `startRuns`, `measureStartup`, `measureJank`, `measureOverdraw` |
+| `audit_security` | Audits logcat secret leaks, `FLAG_SECURE`, plaintext storage, dangerous package flags, WebView debugging, and cleartext HTTP traffic. | `package`, `deviceSerial`, `screenIsSensitive`, `recordNetworkSec` |
+
+---
+
+## Usage Examples
+
+Once the MCP server is connected, talk to your AI agent naturally:
+
+- **Compare a screen with Figma (full scroll + React Native / Android):**
+  > Compare the current Android screen with `https://www.figma.com/design/.../?node-id=123-456` using `scroll=true` and `checkA11y=true`.
+- **Mask dynamic prices/dates during comparison:**
+  > Compare with `https://www.figma.com/design/.../?node-id=123-456` and mask dynamic fields matching `/\$\d+/`, `order_date`.
+- **Test responsive, dark mode & large-font variants:**
+  > Run `compare_matrix` on `https://www.figma.com/design/.../?node-id=123-456` for `narrow`, `large-font`, and `dark`.
+- **Record a live QA session (HTTP + analytics + crashes):**
+  > Run `monitor_session` for 20 seconds while I complete checkout, and verify that `purchase` analytics fires once with `value` and `currency`.
+- **Run resilience & security checks:**
+  > Run `test_resilience` for `offline-launch,offline-action,network-recovery,rotation` and then `audit_security` with `screenIsSensitive=true`.
+
+---
+
+## Supported Platforms & Limitations
+
+| Platform | Design Comparison | Frida Runtime Props | QA Audit Tools (`QaTools`) |
+|---|---|---|---|
+| **Android** (Emulator & physical device, USB or Wi-Fi ADB) | Full (incl. `scroll=true`) | Views & React Native (`react-native-svg`, `TextView`, `MaterialShapeDrawable`, etc.) | Full (`monitor_session`, `audit_content`, `audit_design_tokens`, `test_resilience`, `measure_performance`, `audit_security`) |
+| **iOS Simulator** (macOS + Xcode) | Full (`simctl` + XCUITest helper) | Not supported | `audit_accessibility` only |
+
+**Known limitations:**
+- Physical iOS devices are not supported (iOS Simulator only).
+- Frida runtime View inspection supports Android Views and React Native; Jetpack Compose runtime properties are not yet inspected by the Frida agent (screenshot + `uiautomator` still work).
+- `monitor_session` (HTTP/analytics hooks) currently connects via `frida-server` (rooted/userdebug device); without it, `monitor_session` still monitors `logcat` for crashes, ANRs, and Firebase events.
+
+---
+
+## Repository Layout
+
+- [`src/Driftcheck.Mcp`](src/Driftcheck.Mcp) — .NET 10 MCP server (`Tools/DriftcheckTools.cs`, `Tools/QaTools.cs`, `Comparison/`, `Android/`, `Ios/`, `Figma/`, `Qa/`)
+- [`tools/frida-probe`](tools/frida-probe) — Android Frida View-tree probe (`probe.py`, `agent/`), HTTP/analytics recorder (`record.py`, `recorder/`), and non-rooted APK patcher (`patch_apk.py`)
+- [`tools/figma-export-plugin`](tools/figma-export-plugin) — Figma plugin to export frames without the REST API
+- [`tools/ios-accessibility-helper`](tools/ios-accessibility-helper) — XCUITest helper for dumping the iOS Simulator accessibility tree
+- [`samples/`](samples) — Sample apps (`PayloMaui`, `PayloNative`, `PayloIos`) built from the Paylo UI kit
+- [`tests/Driftcheck.Tests`](tests/Driftcheck.Tests) — Automated unit & synthetic screen comparison tests
+- [`docs/`](docs) — Detailed comparison walkthrough (`docs/how-it-compares.md`) and demo report
+
+---
+
+## Running Tests
+
+```bash
+dotnet test
+```
+
+---
+
+## License & Credits
+
+Released under the [MIT License](LICENSE). Based on [Driftcheck](https://github.com/wilsonvargas/Driftcheck) by Wilson Vargas Marín. Third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
